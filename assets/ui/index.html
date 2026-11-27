@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForeverDesk — WoW Forever Gold Engine</title>
+<style>
+  :root {
+    --bg: #0b1017;
+    --panel: #121923;
+    --panel-2: #172130;
+    --border: #243245;
+    --text: #e2e8f0;
+    --muted: #8b9bb4;
+    --cyan: #22d3ee;
+    --green: #34d399;
+    --amber: #f59e0b;
+    --red: #f87171;
+    --violet: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  /* Fixed toast container outside document flow */
+  #toastHost {
+    position: fixed;
+    top: 14px;
+    right: 16px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+    max-width: 420px;
+  }
+  .toast {
+    pointer-events: auto;
+    background: #162231;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--cyan);
+    padding: 10px 14px;
+    border-radius: 6px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    font-size: 13px;
+  }
+  .toast.ok { border-left-color: var(--green); }
+  .toast.err { border-left-color: var(--red); }
+
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 16px;
+    color: var(--cyan);
+  }
+  .brand small { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .pill {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .pill.live { border-color: rgba(52,211,153,0.45); color: var(--green); }
+  .pill.warn { border-color: rgba(245,158,11,0.5); color: var(--amber); }
+
+  nav {
+    display: flex;
+    gap: 4px;
+    padding: 8px 20px 0;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  nav button {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 9px 14px;
+    cursor: pointer;
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  nav button:hover { color: var(--text); }
+  nav button.active {
+    color: var(--cyan);
+    border-bottom-color: var(--cyan);
+  }
+
+  main { max-width: 1400px; margin: 0 auto; padding: 18px 20px 40px; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .card h3 { margin: 0 0 10px; font-size: 14.5px; color: var(--text); display: flex; justify-content: space-between; align-items: center; }
+  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; }
+  .kpi {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .kpi .lbl { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .val { font-size: 20px; font-weight: 700; margin-top: 3px; }
+  .kpi .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+  .controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11.5px; color: var(--muted); }
+  input, select {
+    background: #0d141e;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--cyan); }
+  .btn {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 7px 13px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn.primary { background: #0e7490; border-color: #0891b2; color: #fff; }
+  .btn.primary:hover { background: #0891b2; }
+  .btn.success { background: #065f46; border-color: #10b981; color: #ecfdf5; }
+  .btn.success:hover { background: #047857; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+  th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 8px 8px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 8px 8px;
+    border-bottom: 1px solid rgba(36,50,69,0.55);
+    vertical-align: middle;
+  }
+  tr.clickable:hover { background: rgba(34,211,238,0.06); cursor: pointer; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+  }
+  .tag.COOLDOWN { color: #c084fc; border-color: rgba(192,132,252,.4); }
+  .tag.VENDOR_FLOOR { color: #34d399; border-color: rgba(52,211,153,.4); }
+  .tag.DE_SHUFFLE { color: #60a5fa; border-color: rgba(96,165,250,.4); }
+  .tag.CRAFT_AH { color: #22d3ee; border-color: rgba(34,211,238,.4); }
+  .tag.PASSIVE_SWING { color: #fbbf24; border-color: rgba(251,191,36,.4); }
+  .tag.STRUCTURAL_SNIPE { color: #f472b6; border-color: rgba(244,114,182,.4); }
+  .tag.MICRO_RESET { color: #f87171; border-color: rgba(248,113,113,.4); }
+  .tag.CROSS_FACTION { color: #fb923c; border-color: rgba(251,146,60,.4); }
+  .tag.LOW { color: var(--green); }
+  .tag.MED { color: var(--amber); }
+  .tag.HIGH { color: var(--red); }
+
+  .g-val { color: #f3c969; }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+  .muted { color: var(--muted); }
+
+  /* Modal with backdrop click & Esc close */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 8, 14, 0.78);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9000;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    width: min(980px, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 18px 20px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+  }
+  .modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+  .modal-close {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 5px;
+    padding: 4px 10px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .modal-close:hover { color: var(--text); border-color: var(--cyan); }
+
+  .svg-chart { width: 100%; height: 170px; background: #0d141e; border: 1px solid var(--border); border-radius: 6px; }
+  .heatmap { display: grid; grid-template-columns: 36px repeat(24, 1fr); gap: 2px; font-size: 10px; }
+  .hm-cell { height: 18px; border-radius: 2px; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.75); }
+</style>
+</head>
+<body>
+
+<div id="toastHost"></div>
+
+<header>
+  <div class="brand">
+    <span>ForeverDesk</span>
+    <small id="hdrBuild">WoW Forever Quant Gold Engine</small>
+  </div>
+  <div class="status-bar">
+    <span id="pillApi" class="pill warn">API: nie skonfigurowane</span>
+    <span id="pillSnap" class="pill">Snapshot: —</span>
+    <span id="pillGold" class="pill">Złoto konta: —</span>
+    <button class="btn" id="btnSyncNow">Synchronizuj API</button>
+  </div>
+</header>
+
+<nav>
+  <button class="active" data-tab="plan">1. Plan Sesji („Co robić teraz”)</button>
+  <button data-tab="radar">2. Radar Rynku & Orderbook</button>
+  <button data-tab="ledger">3. Księga P&L i Portfel</button>
+  <button data-tab="settings">4. Ustawienia i API</button>
+</nav>
+
+<main>
+  <!-- TAB 1: PLAN SESJI -->
+  <section id="view-plan" class="view active">
+    <div class="card">
+      <div class="controls">
+        <div class="field">
+          <label>Tryb pracy</label>
+          <select id="planMode">
+            <option value="passive_15m">Szybkie 15 min (Pasywnie — bez wojen LIFO)</option>
+            <option value="active_session">Sesja aktywna (30–90 min — 2h + micro-resety)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Budżet sesji (gold)</label>
+          <input id="planBudget" type="number" min="1" step="10" value="100" style="width:120px">
+        </div>
+        <div class="field">
+          <label>Limit czasu (min)</label>
+          <input id="planMinutes" type="number" min="5" max="180" step="5" value="15" style="width:95px">
+        </div>
+        <div class="field">
+          <label>Postać (profesje / DE)</label>
+          <select id="planChar" style="min-width:165px">
+            <option value="">Wszystkie postacie (konto)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding-bottom:6px">
+            <input id="planKnownOnly" type="checkbox" checked> Tylko profesje wybranej postaci
+          </label>
+        </div>
+        <button class="btn primary" id="btnGenPlan">Generuj Plan Sesji</button>
+        <button class="btn success" id="btnExportPlan" disabled>Zapisz Plan do WoW (PlanData.lua)</button>
+      </div>
+    </div>
+
+    <div class="grid-4" id="planKpis">
+      <div class="kpi"><div class="lbl">Alokowany kapitał</div><div class="val" id="kAlloc">—</div><div class="sub" id="kBudgetSub">—</div></div>
+      <div class="kpi"><div class="lbl">Oczekiwany zysk netto</div><div class="val pos" id="kNet">—</div><div class="sub" id="kRoiSub">Po 5% AH cut i depozytach</div></div>
+      <div class="kpi"><div class="lbl">Szacowany czas klikania</div><div class="val" id="kMin">—</div><div class="sub" id="kGpmSub">—</div></div>
+      <div class="kpi"><div class="lbl">Wybrane zlecenia</div><div class="val" id="kCnt">—</div><div class="sub" id="kGuardSub">Strażnik Economy-Hold</div></div>
+    </div>
+
+    <div class="card">
+      <h3>Rekomendowany portfel na tę sesję <small class="muted">Kliknij wiersz, aby otworzyć pełny orderbook i Twardą Podłogę</small></h3>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Strategia</th>
+              <th>Zadanie</th>
+              <th>Ryzyko</th>
+              <th class="num">Kapitał</th>
+              <th class="num">Zysk netto</th>
+              <th class="num">ROI</th>
+              <th class="num">Gold/min</th>
+              <th class="num">LIFO Half-Life</th>
+              <th>Uzasadnienie matematyczne</th>
+            </tr>
+          </thead>
+          <tbody id="planSelectedBody">
+            <tr><td colspan="9" class="muted">Kliknij „Generuj Plan Sesji”, aby uruchomić optymalizator portfela.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Kolejka zakupów (Buy Queue)</h3>
+        <table>
+          <thead><tr><th>Źródło</th><th>Przedmiot</th><th class="num">Ilość</th><th class="num">Max cena/szt.</th><th class="num">Koszt łącznie</th></tr></thead>
+          <tbody id="planBuyBody"><tr><td colspan="5" class="muted">—</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Kolejka przemian i wystawienia (Transform → Post)</h3>
+        <table>
+          <thead><tr><th>Akcja</th><th>Przedmiot</th><th class="num">Ilość</th><th>Stacja / Okno</th><th class="num">Cena docelowa</th></tr></thead>
+          <tbody id="planExecBody"><tr><td colspan="5" class="muted">—</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: RADAR RYNKU -->
+  <section id="view-radar" class="view">
+    <div class="card">
+      <div class="controls">
+        <div class="field">
+          <label>Filtr strategii</label>
+          <select id="radarStrat">
+            <option value="ALL">Wszystkie ścieżki Grafu Wartości</option>
+            <option value="COOLDOWN">Cooldowny (Arcanite/Mooncloth/Salt)</option>
+            <option value="STRUCTURAL_SNIPE">Anomalie poniżej HardFloor (Snipes)</option>
+            <option value="CRAFT_AH">Crafting → AH</option>
+            <option value="WAYLAID_WRIT">Popyt nieelastyczny (Waylaid / Writs)</option>
+            <option value="DE_SHUFFLE">Disenchant Shuffle (Craft/BoE → DE)</option>
+            <option value="VENDOR_FLOOR">Vendor Floor (0% ryzyka)</option>
+            <option value="PASSIVE_SWING">Pasywne Swingi (Niski LCI)</option>
+            <option value="MICRO_RESET">Micro-Resety (Dziury orderbooka)</option>
+            <option value="CROSS_FACTION">Arbitraż Międzyfrakcyjny (H↔A)</option>
+          </select>
+        </div>
+        <div class="field" style="flex:1;min-width:220px">
+          <label>Szukaj przedmiotu (nazwa lub itemID)</label>
+          <input id="radarSearch" type="text" placeholder="np. Arcanite, Runecloth, 12360...">
+        </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding-bottom:6px">
+            <input id="radarKnownOnly" type="checkbox"> Tylko znane receptury
+          </label>
+        </div>
+        <button class="btn primary" id="btnRefreshRadar">Odśwież Radar</button>
+      </div>
+    </div>
+
+    <div class="card" id="marketHitsCard" style="display:none">
+      <h3>Bezpośrednie dopasowania z rynku (kliknij, aby zbadać orderbook)</h3>
+      <table>
+        <thead><tr><th>Item</th><th class="num">Podłoga</th><th class="num">7d VWAP</th><th class="num">Sprzedaż/d</th><th class="num">LIFO Half-Life</th><th class="num">Sell-Through</th><th class="num">Podaż</th></tr></thead>
+        <tbody id="marketHitsBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>Okazje z Zunifikowanego Grafu Wartości <small class="muted" id="radarCount"></small></h3>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Strategia</th>
+              <th>Okazja</th>
+              <th class="num">Kapitał</th>
+              <th class="num">Zysk netto</th>
+              <th class="num">ROI</th>
+              <th class="num">RAGPM (g/min)</th>
+              <th class="num">Vol/d</th>
+              <th class="num">LIFO HL</th>
+              <th>HardFloor</th>
+            </tr>
+          </thead>
+          <tbody id="radarBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: KSIĘGA P&L -->
+  <section id="view-ledger" class="view">
+    <div class="grid-4">
+      <div class="kpi"><div class="lbl">Zrealizowany zysk netto (30d)</div><div class="val pos" id="lNet">—</div><div class="sub" id="lTradesSub">—</div></div>
+      <div class="kpi"><div class="lbl">Przychód brutto / Prowizje+Dep.</div><div class="val" id="lRev">—</div><div class="sub" id="lFeeSub">—</div></div>
+      <div class="kpi"><div class="lbl">Zamrożony kapitał (otwarte FIFO)</div><div class="val g-val" id="lLocked">—</div><div class="sub" id="lLotsSub">—</div></div>
+      <div class="kpi"><div class="lbl">Personal Friction (adaptacja)</div><div class="val" id="lFricCount">—</div><div class="sub">Itemy z korektą z realnych zwrotów</div></div>
+    </div>
+
+    <div class="card">
+      <h3>Krzywa kapitału (Equity Curve — 30 dni)</h3>
+      <svg id="equitySvg" class="svg-chart" viewBox="0 0 900 170" preserveAspectRatio="none"></svg>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Wyniki w podziale na strategie</h3>
+        <table>
+          <thead><tr><th>Strategia</th><th class="num">Transakcje</th><th class="num">Win-Rate</th><th class="num">Zysk netto</th><th class="num">Śr. czas (h)</th></tr></thead>
+          <tbody id="lStratBody"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Otwarte pozycje FIFO (w torbach / na AH)</h3>
+        <table>
+          <thead><tr><th>Przedmiot</th><th class="num">Ilość</th><th class="num">Koszt FIFO</th><th class="num">7d VWAP</th><th class="num">Niezreal. P&L</th><th class="num">Wiek</th></tr></thead>
+          <tbody id="lLotsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: USTAWIENIA I API -->
+  <section id="view-settings" class="view">
+    <div class="grid-2">
+      <div class="card">
+        <h3>Blizzard Game Data API (WoW Forever)</h3>
+        <p class="muted" style="margin-top:0">Wygeneruj darmowy <code>Client ID</code> i <code>Client Secret</code> na <strong>develop.battle.net/access/clients</strong>. Klucze zapisują się wyłącznie lokalnie w <code>config.json</code>.</p>
+        <div class="field" style="margin-bottom:8px"><label>Client ID</label><input id="cfgClientID" type="text" placeholder="Battle.net Client ID"></div>
+        <div class="field" style="margin-bottom:8px"><label>Client Secret <span id="cfgSecretHint" class="muted"></span></label><input id="cfgClientSecret" type="password" placeholder="Wklej nowy secret lub zostaw puste, aby zachować obecny"></div>
+        <div class="controls" style="margin-bottom:10px">
+          <div class="field"><label>Region</label><select id="cfgRegion"><option value="eu">EU (dynamic-forever-eu)</option><option value="us">US (dynamic-forever-us)</option></select></div>
+          <div class="field"><label>Ruleset ID</label><input id="cfgRuleset" type="number" value="1" style="width:80px"></div>
+          <div class="field"><label>Frakcja</label><select id="cfgFaction"><option value="Horde">Horde</option><option value="Alliance">Alliance</option></select></div>
+          <div class="field"><label>House ID</label><input id="cfgHouseID" type="number" value="0" style="width:90px"></div>
+        </div>
+        <div class="controls" style="margin-bottom:10px">
+          <button class="btn primary" id="btnTestAPI">Testuj i wykryj mój Dom Aukcyjny</button>
+          <button class="btn" id="btnForceBootstrap">Ponów Bootstrap z Auctionator / CraftShuffle</button>
+        </div>
+        <div class="field" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+          <label>24/7 Cloud Sync URL (GitHub Actions Release <code>sync_bundle.json.gz</code>)</label>
+          <input id="cfgRemoteURL" type="text" placeholder="https://github.com/.../releases/download/latest-data/sync_bundle.json.gz">
+        </div>
+        <div id="housesResult" class="muted" style="margin-top:10px;font-size:12px"></div>
+      </div>
+
+      <div class="card">
+        <h3>Ścieżki WoW Forever, Bezpieczeństwo i Ryzyko</h3>
+        <div class="field" style="margin-bottom:8px"><label>Folder klienta _forever_</label><input id="cfgWowDir" type="text"></div>
+        <div class="field" style="margin-bottom:8px"><label>Konto (WTF/Account/...)</label><input id="cfgAccount" type="text" placeholder="auto"></div>
+        <div class="controls" style="margin-bottom:10px">
+          <div class="field"><label>Max anulowań/h (Anti-Hold)</label><input id="cfgMaxCancels" type="number" value="20" style="width:120px"></div>
+          <div class="field"><label>Interwał sprawdzania API (min)</label><input id="cfgPollMin" type="number" value="15" style="width:120px"></div>
+          <div class="field"><label>Max % budżetu/item (Pasywny)</label><input id="cfgRiskPass" type="number" value="15" style="width:120px"></div>
+          <div class="field"><label>Max % budżetu/item (Aktywny)</label><input id="cfgRiskAct" type="number" value="20" style="width:120px"></div>
+        </div>
+        <div class="controls" style="margin-bottom:12px">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input id="cfgCrossFac" type="checkbox"> Włącz monitoring międzyfrakcyjny (Horde ↔ Alliance)
+          </label>
+          <div class="field"><label>Alliance House ID</label><input id="cfgAllHouse" type="number" value="0" style="width:100px"></div>
+        </div>
+        <button class="btn success" id="btnSaveCfg">Zapisz ustawienia</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ITEM INSPECTION MODAL (closes on backdrop click & Escape) -->
+<div id="itemModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-head">
+      <div>
+        <strong id="mTitle" style="font-size:16px;color:var(--cyan)">—</strong>
+        <div id="mSub" class="muted" style="font-size:12px">—</div>
+      </div>
+      <button class="modal-close" id="mCloseBtn">Zamknij (Esc)</button>
+    </div>
+    <div class="grid-4" id="mKpis"></div>
+    <div class="grid-2">
+      <div class="card" style="margin-bottom:0">
+        <h3>Krzywa Orderbooka (cena vs skumulowana ilość)</h3>
+        <svg id="mBookSvg" class="svg-chart" viewBox="0 0 460 170" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="card" style="margin-bottom:0">
+        <h3>Historia cenowa 7 dni (Podłoga vs VWAP sprzedaży)</h3>
+        <svg id="mHistSvg" class="svg-chart" viewBox="0 0 460 170" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+    <div class="card" style="margin-top:12px;margin-bottom:0">
+      <h3>Mapa sezonowości 24h × 7 dni (ciemnozielony = najtaniej / okno zakupu, złoty = szczyt sprzedaży)</h3>
+      <div id="mSeasonGrid" class="heatmap"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+
+function fmtGold(c) {
+  c = Math.round(Number(c) || 0);
+  const neg = c < 0 ? '-' : '';
+  c = Math.abs(c);
+  const g = Math.floor(c / 10000);
+  const s = Math.floor((c % 10000) / 100);
+  const cp = c % 100;
+  if (g > 0) return `${neg}${g}g ${String(s).padStart(2,'0')}s`;
+  if (s > 0) return `${neg}${s}s ${String(cp).padStart(2,'0')}c`;
+  return `${neg}${cp}c`;
+}
+
+function toast(msg, kind = 'info') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.textContent = msg;
+  $('#toastHost').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 350); }, 4200);
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+// Navigation
+$$('nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $$('nav button').forEach(b => b.classList.remove('active'));
+    $$('.view').forEach(v => v.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.tab;
+    $('#view-' + tab).classList.add('active');
+    if (tab === 'radar') loadRadar();
+    if (tab === 'ledger') loadLedger();
+    if (tab === 'settings') loadConfig();
+  });
+});
+
+// Modal close: backdrop click + Escape key
+function closeItemModal() { $('#itemModal').classList.remove('open'); }
+$('#itemModal').addEventListener('click', closeItemModal);
+$('#mCloseBtn').addEventListener('click', closeItemModal);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('#itemModal').classList.contains('open')) closeItemModal();
+});
+
+async function loadStatus() {
+  try {
+    const st = await api('/api/status');
+    $('#hdrBuild').textContent = `WoW Forever ${st.catalog_build} • ${st.catalog_items} itemów • ${st.catalog_recipes} przepisów`;
+    const pApi = $('#pillApi');
+    if (st.remote_sync_enabled) {
+      pApi.textContent = `24/7 Cloud Sync • House #${st.house_id}`;
+      pApi.className = 'pill live';
+    } else if (st.api_configured && st.house_id > 0) {
+      pApi.textContent = `API: ${st.region.toUpperCase()} Ruleset ${st.ruleset_id} House #${st.house_id}`;
+      pApi.className = 'pill live';
+    } else {
+      pApi.textContent = 'Tryb Bootstrap (skonfiguruj Blizzard API w Ustawieniach)';
+      pApi.className = 'pill warn';
+    }
+    const age = st.snapshot_age_min;
+    $('#pillSnap').textContent = age >= 0 ? `Snapshot API: ${age} min temu` : `Bootstrap: ${(st.db && st.db.bootstrap_items) || 0} itemów`;
+    $('#pillGold').textContent = `Złoto konta: ${fmtGold(st.total_gold_copper || 0)}`;
+    const sel = $('#planChar');
+    if (sel && Array.isArray(st.characters)) {
+      const prev = sel.value;
+      const opts = [`<option value="">Wszystkie postacie (konto)</option>`];
+      for (const ch of st.characters) {
+        const profCnt = Object.keys(ch.recipes || {}).length;
+        const hasDE = !!((ch.recipes || {})['333'] && (ch.recipes || {})['333'].length);
+        const label = `${ch.char_key.replace(/-$/, '')} (${profCnt} prof.${hasDE ? ', DE' : ''})`;
+        opts.push(`<option value="${ch.char_key}">${label}</option>`);
+      }
+      sel.innerHTML = opts.join('');
+      if (prev && st.characters.some(c => c.char_key === prev)) sel.value = prev;
+    }
+    if (!$('#planBudget').dataset.touched && st.default_budget) {
+      $('#planBudget').value = st.default_budget;
+      $('#planMode').value = st.default_mode || 'passive_15m';
+      $('#planMinutes').value = (st.default_mode === 'active_session') ? 60 : 15;
+    }
+  } catch (e) { console.error(e); }
+}
+
+$('#planMode').addEventListener('change', () => {
+  $('#planMinutes').value = ($('#planMode').value === 'active_session') ? 60 : 15;
+});
+$('#planBudget').addEventListener('input', () => { $('#planBudget').dataset.touched = '1'; });
+
+async function generatePlan() {
+  $('#btnGenPlan').disabled = true;
+  try {
+    const plan = await api('/api/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: $('#planMode').value,
+        budget_gold: Number($('#planBudget').value) || 100,
+        max_minutes: Number($('#planMinutes').value) || 15,
+        active_chars: $('#planChar').value ? [$('#planChar').value] : [],
+        known_recipes_only: $('#planKnownOnly').checked,
+      }),
+    });
+    renderPlan(plan);
+    $('#btnExportPlan').disabled = !(plan.selected && plan.selected.length > 0);
+    toast(`Plan ${plan.plan_id} wygenerowany (${(plan.selected||[]).length} zleceń).`, 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  } finally {
+    $('#btnGenPlan').disabled = false;
+  }
+}
+
+function renderPlan(p) {
+  $('#kAlloc').textContent = fmtGold(p.allocated_copper);
+  $('#kBudgetSub').textContent = `z budżetu ${fmtGold(p.budget_copper)}`;
+  $('#kNet').textContent = '+' + fmtGold(p.expected_net_copper);
+  $('#kRoiSub').textContent = `ROI +${(p.expected_roi_pct || 0).toFixed(1)}% netto`;
+  $('#kMin').textContent = `${(p.est_active_minutes || 0).toFixed(1)} min`;
+  const gpm = p.est_active_minutes > 0 ? (p.expected_net_copper / 10000) / p.est_active_minutes : 0;
+  $('#kGpmSub').textContent = `~${gpm.toFixed(2)} gold / min aktywnego czasu`;
+  $('#kCnt').textContent = (p.selected || []).length;
+  $('#kGuardSub').textContent = `Limit anulowań: max ${p.max_cancels_per_hour}/h`;
+
+  const tbody = $('#planSelectedBody');
+  if (!p.selected || p.selected.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" class="muted">${(p.warnings || ['Brak okazji w tym budżecie.']).join(' ')}</td></tr>`;
+  } else {
+    tbody.innerHTML = p.selected.map(o => `
+      <tr class="clickable" onclick="openItemModal('${o.primary_item_key}')">
+        <td><span class="tag ${o.strategy}">${o.strategy}</span>${o.demand_tag ? `<br><span class="tag">${o.demand_tag}</span>`:''}</td>
+        <td><strong>${o.title}</strong></td>
+        <td><span class="tag ${o.risk_tier}">${o.risk_tier}</span></td>
+        <td class="num g-val">${fmtGold(o.capital_copper)}</td>
+        <td class="num pos">+${fmtGold(o.net_profit_copper)}</td>
+        <td class="num pos">+${o.roi_pct.toFixed(0)}%</td>
+        <td class="num">${o.ragpm.toFixed(2)} g/m</td>
+        <td class="num">${o.lifo_half_life_min >= 900 ? '∞' : o.lifo_half_life_min.toFixed(0) + 'm'}</td>
+        <td class="muted">${o.reason}</td>
+      </tr>
+    `).join('');
+  }
+
+  $('#planBuyBody').innerHTML = (p.buy_tasks || []).length
+    ? p.buy_tasks.map(b => `
+      <tr class="clickable" onclick="openItemModal('${b.item_key}')">
+        <td><span class="tag">${b.source}</span></td>
+        <td>${b.name}</td>
+        <td class="num">${b.qty}</td>
+        <td class="num g-val">${fmtGold(b.max_unit_price)}</td>
+        <td class="num">${fmtGold(b.total_cost)}</td>
+      </tr>`).join('')
+    : `<tr><td colspan="5" class="muted">Brak zakupów</td></tr>`;
+
+  const execRows = [
+    ...(p.transform_tasks || []).map(t => `<tr><td><span class="tag">${t.kind}</span></td><td>${t.name}</td><td class="num">${t.qty}</td><td class="muted">${t.station || 'Dowolne miejsce'}</td><td class="num muted">—</td></tr>`),
+    ...(p.post_tasks || []).map(s => `<tr class="clickable" onclick="openItemModal('${s.item_key}')"><td><span class="tag CRAFT_AH">POST ${s.duration_code===1?'2h':s.duration_code===2?'8h':'24h'}</span></td><td>${s.name}</td><td class="num">${s.qty} (x${s.stack_size})</td><td class="muted">${s.window_hint}</td><td class="num pos">${fmtGold(s.unit_price)}</td></tr>`),
+  ];
+  $('#planExecBody').innerHTML = execRows.length ? execRows.join('') : `<tr><td colspan="5" class="muted">—</td></tr>`;
+}
+
+$('#btnGenPlan').addEventListener('click', generatePlan);
+$('#btnExportPlan').addEventListener('click', async () => {
+  try {
+    const res = await api('/api/plan/export', { method: 'POST' });
+    toast(`Zapisano PlanData.lua (${res.plan_id}). Zrób /reload w WoW i wpisz /fd.`, 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+});
+
+$('#btnSyncNow').addEventListener('click', async () => {
+  $('#btnSyncNow').disabled = true;
+  try {
+    const res = await api('/api/sync/now', { method: 'POST' });
+    toast('Synchronizacja API zakończona: ' + (res.note || 'OK'), 'ok');
+    loadStatus();
+  } catch (e) { toast('Błąd synchronizacji: ' + e.message, 'err'); }
+  finally { $('#btnSyncNow').disabled = false; }
+});
+
+async function loadRadar() {
+  const strat = $('#radarStrat').value;
+  const q = encodeURIComponent($('#radarSearch').value.trim());
+  const kn = $('#radarKnownOnly').checked ? '1' : '0';
+  const ch = encodeURIComponent($('#planChar').value || '');
+  try {
+    const d = await api(`/api/radar?strategy=${strat}&q=${q}&known_only=${kn}&char=${ch}`);
+    $('#radarCount').textContent = `Pokazano ${(d.opportunities||[]).length} z ${d.total_opportunities} okazji`;
+    if (d.market_hits && d.market_hits.length > 0) {
+      $('#marketHitsCard').style.display = 'block';
+      $('#marketHitsBody').innerHTML = d.market_hits.map(m => `
+        <tr class="clickable" onclick="openItemModal('${m.item_key}')">
+          <td><strong>${m.name}</strong> <span class="muted">#${m.item_id}</span></td>
+          <td class="num g-val">${fmtGold(m.floor_price)}</td>
+          <td class="num">${fmtGold(m.vwap_7d)}</td>
+          <td class="num">${m.realized_vol_24h.toFixed(1)}/d</td>
+          <td class="num">${m.lifo_half_life_min.toFixed(0)} min</td>
+          <td class="num">${(m.sell_through_rate*100).toFixed(0)}%</td>
+          <td class="num">${m.total_qty}</td>
+        </tr>`).join('');
+    } else {
+      $('#marketHitsCard').style.display = 'none';
+    }
+    $('#radarBody').innerHTML = (d.opportunities || []).map(o => `
+      <tr class="clickable" onclick="openItemModal('${o.primary_item_key}')">
+        <td><span class="tag ${o.strategy}">${o.strategy}</span></td>
+        <td><strong>${o.title}</strong><div class="muted" style="font-size:11.5px">${o.reason}</div></td>
+        <td class="num g-val">${fmtGold(o.capital_copper)}</td>
+        <td class="num pos">+${fmtGold(o.net_profit_copper)}</td>
+        <td class="num pos">+${o.roi_pct.toFixed(0)}%</td>
+        <td class="num">${o.ragpm.toFixed(2)}</td>
+        <td class="num">${o.realized_vol_24h >= 900 ? '∞' : o.realized_vol_24h.toFixed(1)}</td>
+        <td class="num">${o.lifo_half_life_min >= 900 ? '∞' : o.lifo_half_life_min.toFixed(0) + 'm'}</td>
+        <td class="muted">${o.hard_floor && o.hard_floor.floor_copper > 0 ? `${fmtGold(o.hard_floor.floor_copper)} (${o.hard_floor.source})` : '—'}</td>
+      </tr>`).join('') || `<tr><td colspan="9" class="muted">Brak wyników dla wybranego filtra.</td></tr>`;
+  } catch (e) { toast(e.message, 'err'); }
+}
+$('#btnRefreshRadar').addEventListener('click', loadRadar);
+$('#radarStrat').addEventListener('change', loadRadar);
+$('#radarKnownOnly').addEventListener('change', loadRadar);
+$('#radarSearch').addEventListener('keydown', e => { if (e.key === 'Enter') loadRadar(); });
+
+async function openItemModal(itemKey) {
+  $('#itemModal').classList.add('open');
+  $('#mTitle').textContent = 'Ładowanie...';
+  $('#mSub').textContent = itemKey;
+  try {
+    const d = await api('/api/item/' + encodeURIComponent(itemKey));
+    const sm = d.summary || {};
+    const hf = d.hard_floor || {};
+    $('#mTitle').textContent = `${d.name} (#${d.item_id})`;
+    const flags = [];
+    if (d.is_waylaid) flags.push('Waylaid Crate Target');
+    if (d.is_writ_target) flags.push("Craftsman's Writ Target");
+    if (sm.IsBootstrappedOnly) flags.push('Dane Bootstrap (czekamy na snapshot API)');
+    $('#mSub').textContent = flags.join(' • ') || `Key: ${d.item_key}`;
+
+    $('#mKpis').innerHTML = `
+      <div class="kpi"><div class="lbl">Podłoga / 7d VWAP</div><div class="val g-val">${fmtGold(sm.FloorPrice||0)}</div><div class="sub">VWAP: ${fmtGold(sm.VWAP7d||0)} • Szczyt ~${String(sm.PeakHour||0).padStart(2,'0')}:00</div></div>
+      <div class="kpi"><div class="lbl">Twarda Podłoga (${hf.source||'—'})</div><div class="val pos">${fmtGold(hf.floor_copper||0)}</div><div class="sub">Vend: ${fmtGold(hf.vendor_val||0)} • DE: ${fmtGold(hf.de_val||0)}</div></div>
+      <div class="kpi"><div class="lbl">Realna sprzedaż / Sell-Through</div><div class="val">${(sm.RealizedVol24h||0).toFixed(1)}/d</div><div class="sub">Sell-Through: ${((sm.SellThroughRate||0)*100).toFixed(0)}% • Exp: ${sm.ExpiredVol24h||0} • Can: ${sm.CancelVol24h||0}</div></div>
+      <div class="kpi"><div class="lbl">Konkurencja LIFO</div><div class="val">${(sm.LIFOHalfLifeMin||0).toFixed(0)} min</div><div class="sub">${(sm.LIFOEntrantsPerHour||0).toFixed(1)} nowych rywali/h • Wall: ${(sm.WallRatio||0).toFixed(2)}x</div></div>
+    `;
+
+    drawStepChart($('#mBookSvg'), d.orderbook || []);
+    drawHistChart($('#mHistSvg'), d.history || []);
+    drawSeasonHeatmap($('#mSeasonGrid'), d.seasonality || []);
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+function drawStepChart(svg, levels) {
+  if (!levels.length) {
+    svg.innerHTML = `<text x="50%" y="50%" fill="#8b9bb4" text-anchor="middle" font-size="12">Brak surowego orderbooka (uruchom synchronizację Blizzard API)</text>`;
+    return;
+  }
+  const W = 460, H = 170, pad = 24;
+  const maxQ = levels[levels.length - 1].cum_qty || 1;
+  const minP = levels[0].unit_price;
+  const maxP = Math.max(minP + 1, levels[levels.length - 1].unit_price);
+  let pts = [];
+  let prevQ = 0;
+  for (const l of levels) {
+    const x1 = pad + (prevQ / maxQ) * (W - pad * 2);
+    const x2 = pad + (l.cum_qty / maxQ) * (W - pad * 2);
+    const y = H - pad - ((l.unit_price - minP) / (maxP - minP)) * (H - pad * 2);
+    pts.push(`${x1.toFixed(1)},${y.toFixed(1)}`, `${x2.toFixed(1)},${y.toFixed(1)}`);
+    prevQ = l.cum_qty;
+  }
+  svg.innerHTML = `
+    <polyline fill="none" stroke="#22d3ee" stroke-width="2" points="${pts.join(' ')}"/>
+    <text x="${pad}" y="14" fill="#8b9bb4" font-size="10">Max: ${fmtGold(maxP)}</text>
+    <text x="${pad}" y="${H-6}" fill="#8b9bb4" font-size="10">Min: ${fmtGold(minP)} • Podaż: ${maxQ} szt.</text>
+  `;
+}
+
+function drawHistChart(svg, hist) {
+  if (hist.length < 2) {
+    svg.innerHTML = `<text x="50%" y="50%" fill="#8b9bb4" text-anchor="middle" font-size="12">Zbieranie historii godzinowej z Blizzard API...</text>`;
+    return;
+  }
+  const W = 460, H = 170, pad = 24;
+  const vals = hist.flatMap(h => [h.floor_price, h.vwap_clearing || h.floor_price]).filter(v => v > 0);
+  const minP = Math.min(...vals), maxP = Math.max(minP + 1, ...vals);
+  const toPts = fn => hist.map((h, i) => {
+    const x = pad + (i / (hist.length - 1)) * (W - pad * 2);
+    const v = fn(h) || h.floor_price;
+    const y = H - pad - ((v - minP) / (maxP - minP)) * (H - pad * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  svg.innerHTML = `
+    <polyline fill="none" stroke="#f59e0b" stroke-width="1.8" points="${toPts(h => h.floor_price)}"/>
+    <polyline fill="none" stroke="#34d399" stroke-width="2" points="${toPts(h => h.vwap_clearing)}"/>
+    <text x="${pad}" y="14" fill="#8b9bb4" font-size="10">Żółty: Podłoga • Zielony: VWAP sprzedaży • Zakres ${fmtGold(minP)} – ${fmtGold(maxP)}</text>
+  `;
+}
+
+function drawSeasonHeatmap(el, slots) {
+  const days = ['Pn','Wt','Śr','Cz','Pt','Sb','Nd'];
+  if (!slots.length) {
+    el.innerHTML = `<div class="muted" style="grid-column:1/-1;padding:8px">Mapa 24h×7d zapełni się automatycznie w miarę napływu godzinowych snapshotów z Blizzard API.</div>`;
+    return;
+  }
+  const map = {};
+  let minP = Infinity, maxP = 0;
+  for (const s of slots) {
+    map[`${s.dow}:${s.hour}`] = s.ema_floor;
+    if (s.ema_floor > 0) { minP = Math.min(minP, s.ema_floor); maxP = Math.max(maxP, s.ema_floor); }
+  }
+  let html = `<div></div>` + Array.from({length:24}, (_,h)=>`<div class="muted" style="text-align:center">${h}</div>`).join('');
+  for (let d = 0; d < 7; d++) {
+    html += `<div class="muted">${days[d]}</div>`;
+    for (let h = 0; h < 24; h++) {
+      const v = map[`${d}:${h}`];
+      if (!v) {
+        html += `<div class="hm-cell" style="background:#0f1722"></div>`;
+      } else {
+        const t = (v - minP) / Math.max(1, maxP - minP); // 0=cheap(green), 1=expensive(amber)
+        const r = Math.round(20 + t * 215), g = Math.round(145 - t * 20), b = Math.round(95 - t * 75);
+        html += `<div class="hm-cell" style="background:rgba(${r},${g},${b},0.65)" title="${days[d]} ${h}:00 — ${fmtGold(v)}"></div>`;
+      }
+    }
+  }
+  el.innerHTML = html;
+}
+
+async function loadLedger() {
+  try {
+    const d = await api('/api/ledger?days=30');
+    $('#lNet').textContent = (d.net_profit_copper >= 0 ? '+' : '') + fmtGold(d.net_profit_copper);
+    $('#lNet').className = 'val ' + (d.net_profit_copper >= 0 ? 'pos' : 'neg');
+    $('#lTradesSub').textContent = `${d.trade_count} zamkniętych wpisów (FIFO)`;
+    $('#lRev').textContent = fmtGold(d.total_revenue_copper);
+    $('#lFeeSub').textContent = `Prowizje + utracone depozyty: ${fmtGold(d.total_fees_copper)}`;
+    $('#lLocked').textContent = fmtGold(d.locked_capital_copper);
+    $('#lLotsSub').textContent = `${(d.open_lots || []).length} otwartych partii FIFO`;
+    $('#lFricCount').textContent = (d.personal_friction || []).length;
+
+    // Equity SVG
+    const svg = $('#equitySvg');
+    const eq = d.equity_curve || [];
+    if (eq.length < 2) {
+      svg.innerHTML = `<text x="50%" y="50%" fill="#8b9bb4" text-anchor="middle" font-size="13">Wykonaj pierwsze zakupy i odbierz faktury z poczty w addonie ForeverDesk (/fd), aby zobaczyć krzywą kapitału.</text>`;
+    } else {
+      const W = 900, H = 170, pad = 22;
+      const ys = eq.map(p => p.cum_copper);
+      const minY = Math.min(0, ...ys), maxY = Math.max(1, ...ys);
+      const pts = eq.map((p, i) => {
+        const x = pad + (i / (eq.length - 1)) * (W - pad * 2);
+        const y = H - pad - ((p.cum_copper - minY) / (maxY - minY)) * (H - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      svg.innerHTML = `<polyline fill="none" stroke="#34d399" stroke-width="2.2" points="${pts}"/>`;
+    }
+
+    $('#lStratBody').innerHTML = (d.by_strategy || []).map(s => `
+      <tr>
+        <td><span class="tag ${s.strategy}">${s.strategy}</span></td>
+        <td class="num">${s.trades}</td>
+        <td class="num">${s.trades ? ((s.wins/s.trades)*100).toFixed(0) : 0}%</td>
+        <td class="num ${s.net_copper>=0?'pos':'neg'}">${fmtGold(s.net_copper)}</td>
+        <td class="num">${s.avg_hold_hrs.toFixed(1)}h</td>
+      </tr>`).join('') || `<tr><td colspan="5" class="muted">Brak zamkniętych transakcji</td></tr>`;
+
+    $('#lLotsBody').innerHTML = (d.open_lots || []).map(l => `
+      <tr class="clickable" onclick="openItemModal('${l.item_id}')">
+        <td>${l.name}</td>
+        <td class="num">${l.qty_remaining}</td>
+        <td class="num g-val">${fmtGold(l.unit_cost)}</td>
+        <td class="num">${fmtGold(l.current_vwap)}</td>
+        <td class="num ${l.unrealized_net>=0?'pos':'neg'}">${fmtGold(l.unrealized_net)}</td>
+        <td class="num muted">${l.age_hours.toFixed(0)}h</td>
+      </tr>`).join('') || `<tr><td colspan="6" class="muted">Brak otwartych pozycji</td></tr>`;
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function loadConfig() {
+  try {
+    const d = await api('/api/config');
+    const c = d.config;
+    $('#cfgClientID').value = c.client_id || '';
+    $('#cfgClientSecret').value = '';
+    $('#cfgSecretHint').textContent = d.has_secret ? '(zapisany ✓)' : '(brak)';
+    $('#cfgRegion').value = c.region || 'eu';
+    $('#cfgRuleset').value = c.ruleset_id || 1;
+    $('#cfgFaction').value = c.faction || 'Horde';
+    $('#cfgHouseID').value = c.house_id || 0;
+    $('#cfgWowDir').value = c.wow_forever_dir || '';
+    $('#cfgAccount').value = c.account_name || '';
+    $('#cfgMaxCancels').value = c.max_cancels_per_hour || 20;
+    $('#cfgPollMin').value = c.poll_interval_minutes || 15;
+    $('#cfgRiskPass').value = c.risk_max_item_pct_passive || 15;
+    $('#cfgRiskAct').value = c.risk_max_item_pct_active || 20;
+    $('#cfgCrossFac').checked = !!c.enable_cross_faction;
+    $('#cfgAllHouse').value = c.alliance_house_id || 0;
+    $('#cfgRemoteURL').value = c.remote_sync_url || '';
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+$('#btnSaveCfg').addEventListener('click', async () => {
+  try {
+    await api('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: $('#cfgClientID').value,
+        client_secret: $('#cfgClientSecret').value,
+        region: $('#cfgRegion').value,
+        ruleset_id: Number($('#cfgRuleset').value) || 1,
+        faction: $('#cfgFaction').value,
+        house_id: Number($('#cfgHouseID').value) || 0,
+        wow_forever_dir: $('#cfgWowDir').value,
+        account_name: $('#cfgAccount').value,
+        max_cancels_per_hour: Number($('#cfgMaxCancels').value) || 20,
+        poll_interval_minutes: Number($('#cfgPollMin').value) || 15,
+        risk_max_item_pct_passive: Number($('#cfgRiskPass').value) || 15,
+        risk_max_item_pct_active: Number($('#cfgRiskAct').value) || 20,
+        enable_cross_faction: $('#cfgCrossFac').checked,
+        alliance_house_id: Number($('#cfgAllHouse').value) || 0,
+        remote_sync_url: $('#cfgRemoteURL').value,
+      }),
+    });
+    toast('Ustawienia zapisane.', 'ok');
+    loadStatus();
+  } catch (e) { toast(e.message, 'err'); }
+});
+
+$('#btnTestAPI').addEventListener('click', async () => {
+  $('#btnTestAPI').disabled = true;
+  try {
+    const res = await api('/api/config/test-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: $('#cfgClientID').value,
+        client_secret: $('#cfgClientSecret').value,
+        region: $('#cfgRegion').value,
+        ruleset_id: Number($('#cfgRuleset').value) || 1,
+        faction: $('#cfgFaction').value,
+      }),
+    });
+    $('#cfgHouseID').value = res.detected_house;
+    const list = (res.available_houses || []).map(h => `#${h.id} ${h.name || ''}`).join(', ');
+    $('#housesResult').textContent = `Wykryto dom aukcyjny #${res.detected_house}. Wszystkie w rulesecie: ${list}`;
+    toast(`Połączono z Blizzard API! Wykryty House ID: #${res.detected_house}.`, 'ok');
+    loadStatus();
+  } catch (e) {
+    $('#housesResult').textContent = 'Błąd: ' + e.message;
+    toast(e.message, 'err');
+  } finally { $('#btnTestAPI').disabled = false; }
+});
+
+$('#btnForceBootstrap').addEventListener('click', async () => {
+  try {
+    const res = await api('/api/bootstrap', { method: 'POST' });
+    toast(`Bootstrap zakończony: Auctionator=${res.auctionator_imported} itemów, DE=${res.de_brackets_imported} wpisów.`, 'ok');
+    loadStatus();
+  } catch (e) { toast(e.message, 'err'); }
+});
+
+// Init
+loadStatus();
+setInterval(loadStatus, 30000);
+</script>
+</body>
+</html>

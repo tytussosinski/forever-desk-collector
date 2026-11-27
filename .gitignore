@@ -1,0 +1,9 @@
+# Never commit local credentials, SQLite databases, binaries or OS artifacts
+config.json
+*.db
+*.db-wal
+*.db-shm
+*.exe
+*.exe.new
+*.tmp
+sync_bundle.json.gz

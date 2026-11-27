@@ -1,0 +1,63 @@
+=====================================================================
+  ForeverDesk — Ilościowy System Zarabiania Złota w WoW Forever
+=====================================================================
+
+SKŁADNIKI SYSTEMU:
+  1. ForeverDesk.exe — lekki silnik w tle (SQLite + Blizzard API +
+     Unified Value Graph + Portfolio Allocator + Web Dashboard).
+  2. Addon "ForeverDesk" w:
+     World of Warcraft\_forever_\Interface\AddOns\ForeverDesk\
+
+---------------------------------------------------------------------
+PIERWSZA KONFIGURACJA (2 MINUTY):
+---------------------------------------------------------------------
+1. Uruchom ForeverDesk.exe (otworzy się http://127.0.0.1:8787).
+   - Przy pierwszym starcie silnik automatycznie wykona jednorazowy
+     bootstrap z Twoich dotychczasowych danych Auctionator.lua oraz
+     CraftShuffle.lua, więc narzędzie działa od pierwszej minuty.
+2. Wygeneruj darmowy klucz Blizzard Game Data API:
+   - Wejdź na: https://develop.battle.net/access/clients
+   - Zaloguj się kontem Battle.net -> "Create Client"
+   - Nazwa: np. ForeverDesk, Redirect URI: http://127.0.0.1:8787
+   - Skopiuj Client ID i Client Secret.
+3. W ForeverDesk (zakładka "4. Ustawienia i API"):
+   - Wklej Client ID i Client Secret.
+   - Sprawdź ścieżkę do folderu _forever_.
+   - Kliknij "Testuj i wykryj mój Dom Aukcyjny" (automatycznie znajdzie
+     właściwy House ID dla EU PvP Horde w ruleset/1).
+   - Kliknij "Synchronizuj API" w prawym górnym rogu.
+   Od tego momentu ForeverDesk.exe co godzinę automatycznie pobiera
+   pełny orderbook z API Blizzarda (If-Modified-Since) i liczy:
+   - Realized Volume & Clearing VWAP (po diffie auction.id),
+   - LIFO Competition Index (LIFO Half-Life w minutach),
+   - Mapę sezonowości 24h x 7 dni oraz Twardą Podłogę (HardFloor).
+
+---------------------------------------------------------------------
+CODZIENNY PRZEPŁYW SESJI:
+---------------------------------------------------------------------
+1. Otwórz zakładkę "1. Plan Sesji („Co robić teraz”)":
+   - Wybierz tryb:
+     * "Szybkie 15 min (Pasywnie)" — odrzuca wojny cancel-scanów
+       (LIFO Half-Life < 45 min), faworyzuje cooldowny, DE/Vendor,
+       spokojne craft-chainy i pasywne 8h/24h swingi.
+     * "Sesja aktywna (30-90 min)" — szybszy obrót 2h + micro-resety.
+   - Podaj budżet sesji i kliknij "Generuj Plan Sesji".
+   - Kliknij "Zapisz Plan do WoW (PlanData.lua)".
+2. W grze WoW Forever:
+   - Wykonaj /reload (jeśli gra była już otwarta) i wpisz /fd
+     (lub kliknij ikonę monety przy minimapie).
+   - Przy skrzynce pocztowej otworzy się okno "Mail & Ledger":
+     1-click zbiera przedmioty/złoto i automatycznie księguje
+     faktury sprzedaży (5% cut, depozyty) oraz wygasłe aukcje.
+   - Zakładka "1. Buy Queue": kliknięcie otwiera przedmiot w AH i
+     uruchamia Live Orderbook Guard (blokuje zakup, jeśli cena
+     uciekła powyżej limitu od ostatniego godzinowego snapshotu).
+   - Zakładka "2. Transform": kolejka craftów pogrupowana po stacjach,
+     przycisk 1-Click Disenchant (loguje wyniki do modelu Bayesa)
+     oraz bezpieczny Vendor Sell.
+   - Zakładka "3. Post & Cancel": wystawianie w optymalnym czasie i
+     Safe Cancel ze strażnikiem Anti-Economy-Hold (limit anulowań/h).
+3. Po wylogowaniu lub /reload silnik automatycznie wczyta SavedVariables
+   ForeverDesk.lua, zaktualizuje wykres kapitału w zakładce "3. Księga
+   P&L i Portfel" i skoryguje współczynnik Personal Friction.
+=====================================================================

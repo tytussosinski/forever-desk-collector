@@ -1,0 +1,66 @@
+name: Hourly WoW Forever AH Collector (24/7)
+
+on:
+  schedule:
+    # Blizzard updates Forever AH snapshots hourly; run at :15 past each hour
+    - cron: '15 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Ignore If-Modified-Since and force refresh'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forever-ah-collector
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+
+      - name: Download previous sync_bundle.json.gz (if exists)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download latest-data -p sync_bundle.json.gz --clobber || echo "No previous bundle yet; starting fresh."
+
+      - name: Fetch Blizzard API & compute Auction-ID diffs
+        id: collect
+        env:
+          BLIZZ_CLIENT_ID: ${{ secrets.BLIZZ_CLIENT_ID }}
+          BLIZZ_CLIENT_SECRET: ${{ secrets.BLIZZ_CLIENT_SECRET }}
+          BLIZZ_REGION: eu
+          BLIZZ_RULESET_ID: '1'
+          BLIZZ_HOUSE_ID: '113'
+        run: |
+          FORCE_FLAG=""
+          if [ "${{ inputs.force }}" = "true" ]; then
+            FORCE_FLAG="-force"
+          fi
+          go run ./cmd/collector -in sync_bundle.json.gz -out sync_bundle.json.gz -retention-days 21 $FORCE_FLAG
+
+      - name: Publish updated sync_bundle.json.gz to latest-data release
+        if: steps.collect.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest-data >/dev/null 2>&1; then
+            gh release upload latest-data sync_bundle.json.gz --clobber
+          else
+            gh release create latest-data sync_bundle.json.gz \
+              --title "WoW Forever EU PvP Horde — Latest 24/7 AH Data" \
+              --notes "Auto-updated hourly by GitHub Actions from official Blizzard Game Data API."
+          fi

@@ -1,0 +1,9 @@
+## Interface: 16001, 11508, 11509
+## Title: |cff22d3eeForeverDesk|r
+## Notes: Execution terminal and closed-loop P&L ledger for ForeverDesk Quantitative Gold Engine.
+## Author: ForeverDesk
+## Version: 1.0.0
+## SavedVariables: ForeverDeskDB
+
+PlanData.lua
+ForeverDesk.lua
