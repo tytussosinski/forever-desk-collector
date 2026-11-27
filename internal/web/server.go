@@ -476,6 +476,7 @@ func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"catalog_recipes":     len(a.Cat.Recipes),
 		"api_configured":      cfg.ClientID != "" && cfg.ClientSecret != "",
 		"remote_sync_enabled": strings.TrimSpace(cfg.RemoteSyncURL) != "",
+		"api_hours_collected": a.Store.CountCollectedHours(cfg.HouseID),
 		"house_id":            cfg.HouseID,
 		"region":             cfg.Region,
 		"ruleset_id":         cfg.RulesetID,
@@ -491,9 +492,10 @@ func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"has_active_plan":    hasPlan,
 		"addon_dir":          cfg.AddonDir(),
 		"sv_path":            cfg.ForeverDeskSVPath(),
-		"default_budget":     cfg.DefaultBudgetGold,
-		"default_mode":       cfg.DefaultMode,
-		"max_cancels_per_hr": cfg.MaxCancelsPerHour,
+		"default_budget":      cfg.DefaultBudgetGold,
+		"default_mode":        cfg.DefaultMode,
+		"min_roi_pct":         cfg.MinROIPct,
+		"max_cancels_per_hr":  cfg.MaxCancelsPerHour,
 	})
 }
 
@@ -551,7 +553,11 @@ func (a *App) handlePlan(w http.ResponseWriter, r *http.Request) {
 	if req.Mode == "" {
 		req.Mode = cfg.DefaultMode
 	}
+	if req.MinROIPct <= 0 {
+		req.MinROIPct = cfg.MinROIPct
+	}
 
+	req.APIHoursCollected = a.Store.CountCollectedHours(cfg.HouseID)
 	gIn, err := a.buildGraphInput(req.KnownRecipesOnly, req.ActiveChars)
 	if err != nil {
 		writeJSONStatus(w, 500, map[string]any{"error": err.Error()})
@@ -570,6 +576,9 @@ func (a *App) handlePlan(w http.ResponseWriter, r *http.Request) {
 	_ = a.CfgMgr.Update(func(c *config.Config) {
 		c.DefaultBudgetGold = req.BudgetGold
 		c.DefaultMode = req.Mode
+		if req.MinROIPct > 0 {
+			c.MinROIPct = req.MinROIPct
+		}
 	})
 
 	writeJSON(w, plan)
@@ -619,8 +628,16 @@ func (a *App) handleRadar(w http.ResponseWriter, r *http.Request) {
 	}
 	opps := graph.Evaluate(gIn)
 
+	cfg := a.CfgMgr.Get()
+	minROI := cfg.MinROIPct
+	if minROI <= 0 {
+		minROI = 15.0
+	}
 	var filtered []graph.Opportunity
 	for _, o := range opps {
+		if o.ROIPct < minROI {
+			continue
+		}
 		if strat != "" && strat != "ALL" {
 			if strat == "WAYLAID_WRIT" {
 				if o.DemandTag == "" {

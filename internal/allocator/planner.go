@@ -12,16 +12,20 @@ import (
 )
 
 const (
-	ModePassive15m    = "passive_15m"
-	ModeActiveSession = "active_session"
+	ModePassive15m       = "passive_15m"
+	ModeActiveSession    = "active_session"
+	MinHoursForAHFlips   = 48 // Wait for 48 distinct hourly API snapshots before enabling PASSIVE_SWING & AH STRUCTURAL_SNIPE by default
 )
 
 type PlanRequest struct {
-	Mode             string   `json:"mode"` // "passive_15m" | "active_session"
-	BudgetGold       float64  `json:"budget_gold"`
-	MaxMinutes       float64  `json:"max_minutes"`
-	ActiveChars      []string `json:"active_chars,omitempty"`
-	KnownRecipesOnly bool     `json:"known_recipes_only"`
+	Mode              string   `json:"mode"` // "passive_15m" | "active_session"
+	BudgetGold        float64  `json:"budget_gold"`
+	MaxMinutes        float64  `json:"max_minutes"`
+	MinROIPct         float64  `json:"min_roi_pct"`
+	ActiveChars       []string `json:"active_chars,omitempty"`
+	KnownRecipesOnly  bool     `json:"known_recipes_only"`
+	APIHoursCollected int      `json:"api_hours_collected,omitempty"`
+	AllowEarlyFlips   bool     `json:"allow_early_flips"`
 }
 
 type SessionPlan struct {
@@ -119,15 +123,43 @@ func BuildSessionPlan(
 		StrategyBreakdown: make(map[string]int64),
 	}
 
-	// Filter candidates according to mode guardrails
+	// Filter candidates according to mode guardrails & 48h warm-up protection
+	warmupBlockFlips := !req.AllowEarlyFlips && req.APIHoursCollected < MinHoursForAHFlips
+	if warmupBlockFlips {
+		plan.Warnings = append(plan.Warnings, fmt.Sprintf(
+			"Rozruch 24/7 (%d/%dh danych API): strategie PASSIVE_SWING, STRUCTURAL_SNIPE (AH) i MICRO_RESET są automatycznie wstrzymane przez pierwsze %dh — włączą się same po zebraniu 2 dób historii.",
+			req.APIHoursCollected, MinHoursForAHFlips, MinHoursForAHFlips,
+		))
+	}
+
+	minROI := req.MinROIPct
+	if minROI <= 0 {
+		minROI = cfg.MinROIPct
+	}
+	if minROI <= 0 {
+		minROI = 15.0
+	}
+
 	type scoredCand struct {
 		opp   graph.Opportunity
 		score float64
 	}
 	var pool []scoredCand
 	for _, o := range opps {
-		if o.CapitalCopper <= 0 || o.NetProfitCopper <= 0 {
+		if o.CapitalCopper <= 0 || o.NetProfitCopper <= 0 || o.ROIPct < minROI {
 			continue
+		}
+		if warmupBlockFlips {
+			if o.Strategy == graph.StratPassiveSwing || o.Strategy == graph.StratMicroReset {
+				continue
+			}
+			if o.Strategy == graph.StratStructuralSnipe {
+				// Allow risk-free Snipe -> NPC Vendor, block AH-dependent snipes during 48h warm-up
+				vendorExit := len(o.SellLegs) > 0 && o.SellLegs[0].Channel == "VENDOR"
+				if !vendorExit {
+					continue
+				}
+			}
 		}
 		if mode == ModePassive15m {
 			if o.ActiveOnly {
@@ -327,7 +359,8 @@ func scaleOpportunity(o graph.Opportunity, maxCap int64, maxMin float64) (graph.
 func consolidateExecutionLists(selected []graph.Opportunity) ([]graph.BuyLeg, []graph.TransformLeg, []graph.SellLeg) {
 	buyMap := make(map[string]*graph.BuyLeg)
 	var buyOrder []string
-	var transforms []graph.TransformLeg
+	trMap := make(map[string]*graph.TransformLeg)
+	var trOrder []string
 	postMap := make(map[string]*graph.SellLeg)
 	var postOrder []string
 
@@ -346,7 +379,16 @@ func consolidateExecutionLists(selected []graph.Opportunity) ([]graph.BuyLeg, []
 				buyOrder = append(buyOrder, k)
 			}
 		}
-		transforms = append(transforms, o.TransformLegs...)
+		for _, t := range o.TransformLegs {
+			k := fmt.Sprintf("%s:%d:%d", t.Kind, t.SpellID, t.ItemID)
+			if cur, ok := trMap[k]; ok {
+				cur.Qty += t.Qty
+			} else {
+				cp := t
+				trMap[k] = &cp
+				trOrder = append(trOrder, k)
+			}
+		}
 		for _, s := range o.SellLegs {
 			if s.Channel == "VENDOR" {
 				continue // Handled in Transform queue as VENDOR action
@@ -363,6 +405,11 @@ func consolidateExecutionLists(selected []graph.Opportunity) ([]graph.BuyLeg, []
 				postOrder = append(postOrder, k)
 			}
 		}
+	}
+
+	transforms := make([]graph.TransformLeg, 0, len(trOrder))
+	for _, k := range trOrder {
+		transforms = append(transforms, *trMap[k])
 	}
 
 	buys := make([]graph.BuyLeg, 0, len(buyOrder))

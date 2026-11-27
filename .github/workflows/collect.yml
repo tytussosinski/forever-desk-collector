@@ -2,8 +2,9 @@ name: Hourly WoW Forever AH Collector (24/7)
 
 on:
   schedule:
-    # Blizzard updates Forever AH snapshots hourly; run at :15 past each hour
-    - cron: '15 * * * *'
+    # Run twice per hour on off-peak minutes (7 & 37) to avoid GitHub cron drops at :00/:15/:30/:45.
+    # Uses If-Modified-Since (304), so unchanged checks exit fast without modifying the release.
+    - cron: '7,37 * * * *'
   workflow_dispatch:
     inputs:
       force:

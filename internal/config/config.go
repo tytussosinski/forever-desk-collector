@@ -24,6 +24,7 @@ type Config struct {
 	ListenAddr            string  `json:"listen_addr"`              // default 127.0.0.1:8787
 	DefaultBudgetGold     float64 `json:"default_budget_gold"`      // default 200
 	DefaultMode           string  `json:"default_mode"`             // "passive_15m" | "active_session"
+	MinROIPct             float64 `json:"min_roi_pct"`              // default 15% net ROI
 	MaxCancelsPerHour     int     `json:"max_cancels_per_hour"`     // Anti-Economy-Hold guard (default 20)
 	PollIntervalMinutes   int     `json:"poll_interval_minutes"`    // default 15 (uses If-Modified-Since, only downloads when new hourly dump lands)
 	MinActiveMinutes      int     `json:"active_session_minutes"`   // default 60
@@ -51,6 +52,7 @@ func DefaultConfig() *Config {
 		ListenAddr:            "127.0.0.1:8787",
 		DefaultBudgetGold:     100,
 		DefaultMode:           "passive_15m",
+		MinROIPct:             15,
 		MaxCancelsPerHour:     20,
 		PollIntervalMinutes:   15,
 		MinActiveMinutes:      60,
@@ -94,6 +96,9 @@ func LoadManager(path string) (*Manager, error) {
 	}
 	if cfg.DefaultBudgetGold <= 0 {
 		cfg.DefaultBudgetGold = 100
+	}
+	if cfg.MinROIPct <= 0 {
+		cfg.MinROIPct = 15
 	}
 	if cfg.PassiveSessionMinutes <= 0 {
 		cfg.PassiveSessionMinutes = 15

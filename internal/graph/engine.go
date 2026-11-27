@@ -519,7 +519,7 @@ func (e *Engine) evalRecipes() []Opportunity {
 			})
 			if batchCrafts > 0 {
 				bCost, bBuys, bCrafts, okB := e.buildBatchPlan(rec, batchCrafts)
-				if okB && vendorRev1*int64(batchCrafts) > bCost+200 {
+				if okB && vendorRev1*int64(batchCrafts) > bCost+200 && float64(vendorRev1*int64(batchCrafts)-bCost)/float64(bCost)*100.0 >= 15.0 {
 					net := vendorRev1*int64(batchCrafts) - bCost
 					activeMin := math.Max(1.0, (totalCastSec(bCrafts)+float64(len(bBuys))*12.0+15.0)/60.0)
 					ragpm := (float64(net) / 10000.0) / activeMin * 0.98
@@ -577,7 +577,7 @@ func (e *Engine) evalRecipes() []Opportunity {
 						if okB {
 							expRev := de.evNetCopper * int64(batchCrafts*cqty)
 							net := expRev - bCost
-							if net >= 1500 && float64(net)/float64(bCost) >= 0.08 {
+							if net >= 1500 && float64(net)/float64(bCost) >= 0.15 {
 								// Compute blended LIFO half-life of resulting DE mats
 								minHL := 120.0
 								minVol := 999.0
@@ -747,7 +747,7 @@ func (e *Engine) evalRecipes() []Opportunity {
 		depLoss := expDepLoss1 * int64(batchCrafts)
 		net := int64(float64(grossRev)*AHFeeMult) - bCost - depLoss
 		roi := (float64(net) / float64(bCost)) * 100.0
-		if net < 1000 || roi < 12.0 {
+		if net < 1000 || roi < 15.0 {
 			continue
 		}
 
@@ -1014,7 +1014,7 @@ func (e *Engine) evalStructuralSnipesAndSwings() []Opportunity {
 					gross := targetSell * int64(qty)
 					net := int64(float64(gross)*AHFeeMult) - cost - depLoss
 					roi := (float64(net) / float64(cost)) * 100.0
-					if net >= 2000 && roi >= 14.0 {
+					if net >= 2000 && roi >= 15.0 {
 						activeMin := 1.8
 						holdDays := math.Max(0.30, float64(qty)/math.Max(1.0, sm.RealizedVol24h)*1.6)
 						risk := "LOW"

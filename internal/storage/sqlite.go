@@ -339,7 +339,23 @@ CREATE TABLE IF NOT EXISTS char_snapshots (
 );
 `
 	_, err := s.db.Exec(schema)
-	return err
+	if err != nil {
+		return err
+	}
+	// Clean up legacy trailing-hyphen char_keys (e.g. "Flippin-" vs "Flippin") keeping the newest snapshot
+	_, _ = s.db.Exec(`
+		DELETE FROM char_snapshots
+		WHERE char_key LIKE '%-'
+		  AND EXISTS (
+			SELECT 1 FROM char_snapshots c2
+			WHERE c2.char_key = RTRIM(char_snapshots.char_key, '-')
+			  AND c2.updated_at >= char_snapshots.updated_at
+		  );
+		UPDATE OR REPLACE char_snapshots
+		SET char_key = RTRIM(char_key, '-')
+		WHERE char_key LIKE '%-';
+	`)
+	return nil
 }
 
 func (s *Store) GetLatestSnapshotRun(houseID int, kind string) (*SnapshotRun, error) {
@@ -1377,6 +1393,12 @@ func (s *Store) LoadLatestLiveOrderbook(houseID int) (map[string][]RawAuction, e
 	return out, nil
 }
 
+func (s *Store) CountCollectedHours(houseID int) int {
+	var n int
+	_ = s.db.QueryRow(`SELECT COUNT(DISTINCT ts_hour) FROM hourly_metrics WHERE house_id = ?`, houseID).Scan(&n)
+	return n
+}
+
 func (s *Store) GetDBStatus(houseID int) map[string]any {
 	commRun, _ := s.GetLatestSnapshotRun(houseID, "commodities")
 	aucRun, _ := s.GetLatestSnapshotRun(houseID, "auctions")
@@ -1389,6 +1411,7 @@ func (s *Store) GetDBStatus(houseID int) map[string]any {
 		"commodities_run": commRun,
 		"auctions_run":    aucRun,
 		"hourly_rows":     hourlyCount,
+		"collected_hours": s.CountCollectedHours(houseID),
 		"bootstrap_items": priorCount,
 		"ledger_events":   ledgerCount,
 		"de_brackets":     deCount,

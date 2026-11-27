@@ -158,11 +158,15 @@ func ImportSavedVariables(svPath string, store *storage.Store) (charsUpdated int
 	}
 	txt := string(raw)
 
-	// 1. Parse charExport map
+	// 1. Parse charExport map (normalize legacy trailing "-" keys and keep newest timestamp per char)
 	if blk := extractNamedTable(txt, `["charExport"]`); blk != "" {
 		reChar := regexp.MustCompile(`\["([^"]+)"\]\s*=\s*"([^"]*)"`)
+		newest := make(map[string]storage.CharSnapshot)
 		for _, m := range reChar.FindAllStringSubmatch(blk, -1) {
-			charKey := m[1]
+			charKey := strings.TrimRight(strings.TrimSpace(m[1]), "-")
+			if charKey == "" {
+				continue
+			}
 			payload := m[2]
 			parts := strings.Split(payload, "|")
 			if len(parts) < 7 {
@@ -180,6 +184,15 @@ func ImportSavedVariables(svPath string, store *storage.Store) (charsUpdated int
 				Recipes:    parseRecipesMap(parts[5]),
 				Cooldowns:  parseCooldownsMap(parts[6]),
 			}
+			if prev, exists := newest[charKey]; !exists || cs.UpdatedAt >= prev.UpdatedAt {
+				// Preserve known recipes if older snapshot had them and newer hasn't opened profession UI
+				if exists && len(cs.Recipes) == 0 && len(prev.Recipes) > 0 {
+					cs.Recipes = prev.Recipes
+				}
+				newest[charKey] = cs
+			}
+		}
+		for _, cs := range newest {
 			if err := store.SaveCharSnapshot(cs); err == nil {
 				charsUpdated++
 			}

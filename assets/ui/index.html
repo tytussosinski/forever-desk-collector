@@ -304,6 +304,10 @@
           <input id="planMinutes" type="number" min="5" max="180" step="5" value="15" style="width:95px">
         </div>
         <div class="field">
+          <label>Min ROI (%)</label>
+          <input id="planMinROI" type="number" min="1" max="500" step="1" value="15" style="width:82px">
+        </div>
+        <div class="field">
           <label>Postać (profesje / DE)</label>
           <select id="planChar" style="min-width:165px">
             <option value="">Wszystkie postacie (konto)</option>
@@ -312,6 +316,11 @@
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding-bottom:6px">
             <input id="planKnownOnly" type="checkbox" checked> Tylko profesje wybranej postaci
+          </label>
+        </div>
+        <div class="field" id="earlyFlipsWrap">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding-bottom:6px" title="Domyślnie wyłączone przez pierwsze 48h zbierania 24/7, aby uniknąć flipów bez pełnego LIFO Half-Life.">
+            <input id="planEarlyFlips" type="checkbox"> Wymuś Swing/Snipe przed 48h
           </label>
         </div>
         <button class="btn primary" id="btnGenPlan">Generuj Plan Sesji</button>
@@ -327,7 +336,7 @@
     </div>
 
     <div class="card">
-      <h3>Rekomendowany portfel na tę sesję <small class="muted">Kliknij wiersz, aby otworzyć pełny orderbook i Twardą Podłogę</small></h3>
+      <h3>Rekomendowany portfel na tę sesję <small class="muted" id="planSubHint">Kliknij wiersz, aby otworzyć pełny orderbook i Twardą Podłogę</small></h3>
       <div style="overflow-x:auto">
         <table>
           <thead>
@@ -607,8 +616,13 @@ async function loadStatus() {
       pApi.className = 'pill warn';
     }
     const age = st.snapshot_age_min;
-    $('#pillSnap').textContent = age >= 0 ? `Snapshot API: ${age} min temu` : `Bootstrap: ${(st.db && st.db.bootstrap_items) || 0} itemów`;
+    const hrs = st.api_hours_collected || 0;
+    $('#pillSnap').textContent = age >= 0 ? `Snapshot API: ${age} min temu (${hrs}h historii)` : `Bootstrap: ${(st.db && st.db.bootstrap_items) || 0} itemów`;
+    const efWrap = $('#earlyFlipsWrap');
+    if (efWrap) efWrap.style.display = (hrs >= 48) ? 'none' : 'flex';
     $('#pillGold').textContent = `Złoto konta: ${fmtGold(st.total_gold_copper || 0)}`;
+    const goldBreakdown = (st.characters || []).map(c => `${c.char_key}: ${fmtGold(c.gold_copper || 0)}`).join(' • ');
+    $('#pillGold').title = (goldBreakdown ? goldBreakdown + ' — ' : '') + 'WoW zapisuje stan złota na dysk przy /reload lub wylogowaniu.';
     const sel = $('#planChar');
     if (sel && Array.isArray(st.characters)) {
       const prev = sel.value;
@@ -626,6 +640,7 @@ async function loadStatus() {
       $('#planBudget').value = st.default_budget;
       $('#planMode').value = st.default_mode || 'passive_15m';
       $('#planMinutes').value = (st.default_mode === 'active_session') ? 60 : 15;
+      if (st.min_roi_pct) $('#planMinROI').value = st.min_roi_pct;
     }
   } catch (e) { console.error(e); }
 }
@@ -645,8 +660,10 @@ async function generatePlan() {
         mode: $('#planMode').value,
         budget_gold: Number($('#planBudget').value) || 100,
         max_minutes: Number($('#planMinutes').value) || 15,
+        min_roi_pct: Number($('#planMinROI').value) || 15,
         active_chars: $('#planChar').value ? [$('#planChar').value] : [],
         known_recipes_only: $('#planKnownOnly').checked,
+        allow_early_flips: $('#planEarlyFlips').checked,
       }),
     });
     renderPlan(plan);
@@ -669,6 +686,16 @@ function renderPlan(p) {
   $('#kGpmSub').textContent = `~${gpm.toFixed(2)} gold / min aktywnego czasu`;
   $('#kCnt').textContent = (p.selected || []).length;
   $('#kGuardSub').textContent = `Limit anulowań: max ${p.max_cancels_per_hour}/h`;
+
+  const subHint = $('#planSubHint');
+  if (p.warnings && p.warnings.length > 0) {
+    subHint.style.color = '#fbbf24';
+    subHint.textContent = p.warnings[0];
+    toast(p.warnings.join(' • '), 'info');
+  } else {
+    subHint.style.color = '';
+    subHint.textContent = 'Kliknij wiersz, aby otworzyć pełny orderbook i Twardą Podłogę';
+  }
 
   const tbody = $('#planSelectedBody');
   if (!p.selected || p.selected.length === 0) {

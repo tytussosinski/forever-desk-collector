@@ -28,6 +28,33 @@ local function EnsureDB()
     if type(ForeverDeskDB.tab) ~= "string" then ForeverDeskDB.tab = "buy" end
 
     local ck = GetCharKey()
+    -- Migrate & remove legacy trailing-hyphen keys (e.g. "Flippin-" -> "Flippin")
+    local legacyKey = ck .. "-"
+    if ForeverDeskDB.charExport[legacyKey] then
+        if not ForeverDeskDB.charExport[ck] then
+            ForeverDeskDB.charExport[ck] = ForeverDeskDB.charExport[legacyKey]
+        end
+        ForeverDeskDB.charExport[legacyKey] = nil
+    end
+    if ForeverDeskDB.charState[legacyKey] then
+        if not ForeverDeskDB.charState[ck] then
+            ForeverDeskDB.charState[ck] = ForeverDeskDB.charState[legacyKey]
+        end
+        ForeverDeskDB.charState[legacyKey] = nil
+    end
+    if ForeverDeskDB.charBlacklists[legacyKey] then
+        if not ForeverDeskDB.charBlacklists[ck] then
+            ForeverDeskDB.charBlacklists[ck] = ForeverDeskDB.charBlacklists[legacyKey]
+        end
+        ForeverDeskDB.charBlacklists[legacyKey] = nil
+    end
+    if ForeverDeskDB.cancelTimes[legacyKey] then
+        if not ForeverDeskDB.cancelTimes[ck] then
+            ForeverDeskDB.cancelTimes[ck] = ForeverDeskDB.cancelTimes[legacyKey]
+        end
+        ForeverDeskDB.cancelTimes[legacyKey] = nil
+    end
+
     if type(ForeverDeskDB.charState[ck]) ~= "table" then
         ForeverDeskDB.charState[ck] = { bags = {}, bank = {}, auctions = {}, recipes = {}, cooldowns = {} }
     end
@@ -237,7 +264,10 @@ local function EncodeRecipes(tbl)
     return table.concat(groups, ";")
 end
 
+local playerWorldReady = false
+
 local function FlushCharExport()
+    if not playerWorldReady then return end
     EnsureDB()
     local ck = GetCharKey()
     local st = ForeverDeskDB.charState[ck]
@@ -950,19 +980,71 @@ local function BuyNPCItem(itemID, wantQty)
         PrintMsg("Open an NPC vendor selling this reagent first.")
         return
     end
-    local n = GetMerchantNumItems and GetMerchantNumItems() or 0
+    local n = (GetMerchantNumItems and GetMerchantNumItems()) or 0
     for i = 1, n do
-        local link = GetMerchantItemLink(i)
-        local id = link and tonumber(link:match("item:(%d+)"))
+        local id = (GetMerchantItemID and GetMerchantItemID(i)) or nil
+        if not id and GetMerchantItemLink then
+            local link = GetMerchantItemLink(i)
+            id = link and tonumber(link:match("item:(%d+)"))
+        end
         if id == itemID then
-            local _, _, _, stack = GetMerchantItemInfo(i)
-            local buys = math.ceil(wantQty / math.max(1, stack or 1))
-            local maxStack = GetMerchantItemMaxStack and GetMerchantItemMaxStack(i) or 20
+            local stack, unitPrice = 1, 0
+            if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+                local info = C_MerchantFrame.GetItemInfo(i)
+                if info then
+                    stack = info.stackCount or info.quantity or 1
+                    unitPrice = math.floor((info.price or 0) / math.max(1, stack))
+                end
+            elseif GetMerchantItemInfo then
+                local _, _, p, q = GetMerchantItemInfo(i)
+                stack = q or 1
+                unitPrice = math.floor((p or 0) / math.max(1, stack))
+            end
+            stack = math.max(1, stack)
+            local buys = math.ceil((wantQty or 1) / stack)
+            local maxStack = (GetMerchantItemMaxStack and GetMerchantItemMaxStack(i)) or 20
+            if maxStack < 1 then maxStack = 20 end
+
+            local chunks = {}
+            local totalBoughtUnits = 0
             while buys > 0 do
                 local chunk = math.min(buys, maxStack)
-                BuyMerchantItem(i, chunk)
+                table.insert(chunks, chunk)
+                totalBoughtUnits = totalBoughtUnits + (chunk * stack)
                 buys = buys - chunk
             end
+
+            local function BuyNextChunk()
+                if not (MerchantFrame and MerchantFrame:IsShown()) then return end
+                local ch = table.remove(chunks, 1)
+                if not ch then
+                    FlushCharExport()
+                    if RefreshMainUI then RefreshMainUI() end
+                    return
+                end
+                local ok, err = pcall(BuyMerchantItem, i, ch)
+                if not ok then
+                    PrintMsg("NPC buy failed: " .. tostring(err))
+                    return
+                end
+                if #chunks > 0 then
+                    C_Timer.After(0.18, BuyNextChunk)
+                else
+                    C_Timer.After(0.35, function()
+                        FlushCharExport()
+                        if RefreshMainUI then RefreshMainUI() end
+                    end)
+                end
+            end
+
+            BuyNextChunk()
+            if unitPrice > 0 and totalBoughtUnits > 0 then
+                AppendLedgerEvent(
+                    string.format("buynpc:%s:%d:%d:%d", GetCharKey(), itemID, totalBoughtUnits, time()),
+                    "BUY", itemID, totalBoughtUnits, unitPrice, 0, 0, "NPC_REAGENT"
+                )
+            end
+            PrintMsg(string.format("Buying %dx from vendor...", totalBoughtUnits))
             return
         end
     end
@@ -1172,7 +1254,12 @@ RefreshMainUI = function()
                 row.btn:SetScript("OnClick", function() OpenAHItemWithGuard(b.id, rem, b.maxPrice, b.name) end)
             end
             row:SetScript("OnClick", function()
-                if b.source ~= "NPC" and rem > 0 then OpenAHItemWithGuard(b.id, rem, b.maxPrice, b.name) end
+                if rem <= 0 then return end
+                if b.source == "NPC" then
+                    BuyNPCItem(b.id, rem)
+                else
+                    OpenAHItemWithGuard(b.id, rem, b.maxPrice, b.name)
+                end
             end)
             row:Show()
             y = y + 38
@@ -1375,6 +1462,8 @@ end
 -- =========================================================================
 local evFrame = CreateFrame("Frame")
 evFrame:RegisterEvent("ADDON_LOADED")
+evFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+evFrame:RegisterEvent("PLAYER_MONEY")
 evFrame:RegisterEvent("PLAYER_LOGOUT")
 evFrame:RegisterEvent("BAG_UPDATE_DELAYED")
 evFrame:RegisterEvent("BANKFRAME_OPENED")
@@ -1440,10 +1529,17 @@ evFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
             end)
         end
 
-        C_Timer.After(2.0, FlushCharExport)
         PrintMsg("Loaded. Type /fd or click the coin icon on your minimap.")
 
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        playerWorldReady = true
+        C_Timer.After(1.0, FlushCharExport)
+
+    elseif event == "PLAYER_MONEY" then
+        FlushCharExport()
+
     elseif event == "PLAYER_LOGOUT" then
+        playerWorldReady = true
         FlushCharExport()
 
     elseif event == "BAG_UPDATE_DELAYED" then
